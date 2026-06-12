@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- leaflet css -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css">
+
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+    }
+
+    #map {
+      width: 100%;
+      height: 100vh;
+    }
+  </style>
+  <title>gps-geo</title>
+</head>
+
+<body>
+  <div id="map"> </div>
+</body>
+
+</html>
+
+
+ <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+ <!-- <script src="/GPS-GEO/src/main.js"></script> --> 
+
+<script>
+  // map initialization
+  var map = L.map('map').setView([14.0860746, 100.608406], 6);
+
+  // osm layer
+  let osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  });
+  osm.addTo(map);
+
+  if (!navigator.geolocation) {
+    console.log("your browser doesn't support geolocation feature!");
+
+  } else {
+    setInterval(() => {
+      navigator.geolocation.getCurrentPosition(getPosition)
+    }, 5000);
+
+  }
+
+  let marker, circle;  //this collect raw data from ur browser geo-location api and then unapacks it and allow ur let marker and circle and create a empty variable to store our map pin and accuracy circle later
+
+  function getPosition(position) { //this function receives gps result from the browser. position is an object with all your location data
+    let lat = position.coords.latitude // exact data
+    let long = position.coords.longitude
+    let accuracy = position.coords.accuracy
+
+    if (marker) {
+      map.removeLayer(marker)
+    }
+    if (circle) {
+      map.removeLayer(circle) //is a leaflet way to delete stuff from the map
+    } //this delete a marker/circle that already exist
+
+    marker = L.marker([lat, long])//.addTo(map) //create a blue pin icon at your current lat/long
+    circle = L.circle([lat, long], { radius: accuracy })//.addTo(map) //create a circle on the radius
+
+    let featureGroup = L.featureGroup([marker, circle]).addTo(map) //calls the marker and circle and add it to the map
+
+    map.fitBounds(featureGroup.getBounds())  //just zoom
+
+    console.log("your coordinate is: Lat: " + lat + "long:" + long + "accuracy:" + accuracy);
+  }
+
+  
+</script> 

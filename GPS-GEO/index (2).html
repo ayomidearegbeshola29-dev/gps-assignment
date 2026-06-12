@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css">
+  <title>gps-geo</title>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+    #map { width: 100%; height: 100vh; }
+
+    /* --- Stats panel --- */
+    #panel {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: rgba(255,255,255,0.96);
+      border-radius: 14px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.13);
+      padding: 14px 18px 10px;
+      min-width: 340px;
+      max-width: 95vw;
+    }
+
+    #panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    #panel-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1a1a1a;
+      letter-spacing: 0.01em;
+    }
+
+    #status-badge {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: #666;
+      background: #f0f0f0;
+      border-radius: 99px;
+      padding: 3px 10px;
+    }
+
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #aaa;
+    }
+    .dot.live { background: #22c55e; animation: blink 1.4s infinite; }
+
+    @keyframes blink {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: .5; transform: scale(1.3); }
+    }
+
+    /* --- Stat cards --- */
+    #stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-card {
+      background: #f7f7f7;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 3px;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: 600;
+      color: #111;
+      line-height: 1.1;
+    }
+
+    .stat-unit {
+      font-size: 10px;
+      font-weight: 400;
+      color: #888;
+    }
+
+    /* --- Buttons --- */
+    #btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      flex: 1;
+      border: none;
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: filter .15s, transform .1s;
+    }
+    .btn:active { transform: scale(0.97); }
+
+    #btn-track {
+      background: #22c55e;
+      color: #fff;
+    }
+    #btn-track.stopping {
+      background: #f97316;
+    }
+
+    #btn-clear {
+      background: #f0f0f0;
+      color: #555;
+    }
+    #btn-clear:hover { background: #e4e4e4; }
+
+    /* --- Accuracy bar --- */
+    #acc-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    #acc-label { font-size: 11px; color: #999; white-space: nowrap; }
+
+    #acc-bar-wrap {
+      flex: 1;
+      height: 4px;
+      background: #e8e8e8;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    #acc-bar {
+      height: 100%;
+      border-radius: 2px;
+      background: #22c55e;
+      transition: width .4s, background .4s;
+      width: 0%;
+    }
+
+    #acc-val { font-size: 11px; color: #999; min-width: 52px; text-align: right; }
+  </style>
+</head>
+
+<body>
+  <div id="map"></div>
+
+  <div id="panel">
+    <div id="panel-header">
+      <span id="panel-title">📍 GPS Tracker</span>
+      <span id="status-badge"><span class="dot" id="dot"></span><span id="status-text">Idle</span></span>
+    </div>
+
+    <div id="stats">
+      <div class="stat-card">
+        <div class="stat-label">Latitude</div>
+        <div class="stat-value" id="s-lat">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Longitude</div>
+        <div class="stat-value" id="s-lng">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Speed</div>
+        <div class="stat-value" id="s-speed">—<span class="stat-unit"> km/h</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Distance</div>
+        <div class="stat-value" id="s-dist">0<span class="stat-unit"> m</span></div>
+      </div>
+    </div>
+
+    <div id="btn-row">
+      <button class="btn" id="btn-track">▶ Start tracking</button>
+      <button class="btn" id="btn-clear">✕ Clear</button>
+    </div>
+
+    <div id="acc-row">
+      <span id="acc-label">Accuracy</span>
+      <div id="acc-bar-wrap"><div id="acc-bar"></div></div>
+      <span id="acc-val">—</span>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+  <script>
+    // --- Map setup ---
+    var map = L.map('map').setView([14.0860746, 100.608406], 13);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    // --- State ---
+    let watchId      = null;
+    let tracking     = false;
+    let marker       = null;
+    let accuracyCircle = null;
+    let pathPoints   = [];           // array of [lat, lng]
+    let polyline     = L.polyline([], { color: '#22c55e', weight: 4, opacity: 0.85 }).addTo(map);
+    let startMarker  = null;
+    let totalDist    = 0;            // metres
+    let hasZoomed    = false;
+
+    // --- Haversine distance (metres) ---
+    function haversine(a, b) {
+      const R = 6371000;
+      const dLat = (b[0] - a[0]) * Math.PI / 180;
+      const dLng = (b[1] - a[1]) * Math.PI / 180;
+      const x = Math.sin(dLat/2)**2
+              + Math.cos(a[0]*Math.PI/180) * Math.cos(b[0]*Math.PI/180)
+              * Math.sin(dLng/2)**2;
+      return R * 2 * Math.asin(Math.sqrt(x));
+    }
+
+    // --- Handle each GPS fix ---
+    function onPosition(position) {
+      const lat = position.coords.latitude;
+      const lng = position.coords.longitude;
+      const acc = position.coords.accuracy;
+      const spd = position.coords.speed; // m/s or null
+
+      // Update distance
+      const pt = [lat, lng];
+      if (pathPoints.length > 0) {
+        const d = haversine(pathPoints[pathPoints.length - 1], pt);
+        // ignore jitter < 2 m
+        if (d < 2 && pathPoints.length > 1) return;
+        totalDist += d;
+      }
+      pathPoints.push(pt);
+
+      // Draw trail
+      polyline.setLatLngs(pathPoints);
+
+      // Start dot (grey) on first point
+      if (pathPoints.length === 1) {
+        startMarker = L.circleMarker(pt, {
+          radius: 6, color: '#fff', weight: 2,
+          fillColor: '#888', fillOpacity: 1
+        }).addTo(map).bindTooltip('Start');
+      }
+
+      // Current position marker
+      if (marker) { map.removeLayer(marker); }
+      if (accuracyCircle) { map.removeLayer(accuracyCircle); }
+
+      marker = L.circleMarker(pt, {
+        radius: 9, color: '#fff', weight: 2.5,
+        fillColor: '#22c55e', fillOpacity: 1
+      }).addTo(map).bindPopup(`Lat: ${lat.toFixed(5)}<br>Lng: ${lng.toFixed(5)}<br>Acc: ±${Math.round(acc)} m`);
+
+      accuracyCircle = L.circle(pt, {
+        radius: acc, color: '#22c55e',
+        fillColor: '#22c55e', fillOpacity: 0.08,
+        weight: 1
+      }).addTo(map);
+
+      // Pan to position (first time: zoom in, then just pan)
+      if (!hasZoomed) {
+        map.setView(pt, 17);
+        hasZoomed = true;
+      } else {
+        map.panTo(pt);
+      }
+
+      // Update stats panel
+      document.getElementById('s-lat').textContent  = lat.toFixed(5);
+      document.getElementById('s-lng').textContent  = lng.toFixed(5);
+
+      const kmh = spd != null ? (spd * 3.6).toFixed(1) : '—';
+      document.getElementById('s-speed').innerHTML =
+        kmh + '<span class="stat-unit"> km/h</span>';
+
+      const distDisplay = totalDist >= 1000
+        ? (totalDist / 1000).toFixed(2) + '<span class="stat-unit"> km</span>'
+        : Math.round(totalDist)         + '<span class="stat-unit"> m</span>';
+      document.getElementById('s-dist').innerHTML = distDisplay;
+
+      // Accuracy bar: 0 m → green full, >100 m → red empty
+      const accPct = Math.max(0, Math.min(100, 100 - acc));
+      const accBar = document.getElementById('acc-bar');
+      accBar.style.width = accPct + '%';
+      accBar.style.background = acc < 20 ? '#22c55e' : acc < 60 ? '#f59e0b' : '#ef4444';
+      document.getElementById('acc-val').textContent = '±' + Math.round(acc) + ' m';
+
+      console.log(`Lat: ${lat}, Lng: ${lng}, Acc: ±${Math.round(acc)} m, Speed: ${kmh} km/h, Dist: ${Math.round(totalDist)} m`);
+    }
+
+    function onError(err) {
+      const msgs = { 1: 'Permission denied', 2: 'Position unavailable', 3: 'Timeout' };
+      setStatus(msgs[err.code] || 'Error', false);
+    }
+
+    // --- Start / stop ---
+    function startTracking() {
+      if (!navigator.geolocation) {
+        alert("Your browser doesn't support geolocation!");
+        return;
+      }
+      tracking = true;
+      setStatus('Live', true);
+      document.getElementById('btn-track').textContent = '■ Stop tracking';
+      document.getElementById('btn-track').classList.add('stopping');
+
+      watchId = navigator.geolocation.watchPosition(onPosition, onError, {
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 10000
+      });
+    }
+
+    function stopTracking() {
+      if (watchId != null) navigator.geolocation.clearWatch(watchId);
+      watchId  = null;
+      tracking = false;
+      setStatus('Stopped', false);
+      document.getElementById('btn-track').textContent = '▶ Start tracking';
+      document.getElementById('btn-track').classList.remove('stopping');
+    }
+
+    function clearAll() {
+      stopTracking();
+      pathPoints = []; totalDist = 0; hasZoomed = false;
+      polyline.setLatLngs([]);
+      if (marker)         { map.removeLayer(marker);         marker = null; }
+      if (accuracyCircle) { map.removeLayer(accuracyCircle); accuracyCircle = null; }
+      if (startMarker)    { map.removeLayer(startMarker);    startMarker = null; }
+
+      ['s-lat','s-lng'].forEach(id => document.getElementById(id).textContent = '—');
+      document.getElementById('s-speed').innerHTML = '—<span class="stat-unit"> km/h</span>';
+      document.getElementById('s-dist').innerHTML  = '0<span class="stat-unit"> m</span>';
+      document.getElementById('acc-bar').style.width = '0%';
+      document.getElementById('acc-val').textContent = '—';
+      setStatus('Idle', false);
+    }
+
+    function setStatus(text, live) {
+      document.getElementById('status-text').textContent = text;
+      document.getElementById('dot').className = 'dot' + (live ? ' live' : '');
+    }
+
+    document.getElementById('btn-track').onclick = () => tracking ? stopTracking() : startTracking();
+    document.getElementById('btn-clear').onclick  = clearAll;
+  </script>
+</body>
+</html>
